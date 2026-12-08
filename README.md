@@ -111,6 +111,27 @@ git apply ../cloudflare-temp-mail/group-auth/group-auth.patch
 | 域名列表未设置 | 环境变量 DOMAINS 未配置主域名 | 填入你的主域名 |
 | 收不到信 / 凭据登录不了 | Catch-all 规则或 D1 表异常 | 按上面两步排查 |
 
+## 🔗 TG 转发支持可点击链接（2026-12-08 已上线）
+
+默认版本把邮件转发到 Telegram 时只发**纯文本**：`utils.htmlToText()` 会把 `<a>` 标签整个丢掉，只留下锚文本，所以 HTML 邮件里的链接在 TG 里全都消失。本次改造改为发送 Telegram HTML：
+
+- `<a href="URL">文字</a>` → 保留为可点文字；纯文本邮件里的裸网址自动变链接
+- 只放行 `http/https/mailto`，`javascript:` 等丢弃；图片锚点（跟踪像素）丢弃
+- 全文 HTML 转义，截断按可见 1000 字且不截断标签、自动补齐未闭合 `<a>`
+- 三处发送点加 `parse_mode:"HTML"`：全局推送、`/mails` 查看、翻页回调
+- 全局推送失败自动回退纯文本重发（历史上出现过 webhook 500 丢推送）
+
+改动落在已构建产物的 `parseMail` 与三处发送调用上，不依赖重新编译整个上游工程。文件见 `worker-patch/`：
+
+```
+worker-patch/
+├── README.md            # 改造说明、部署记录、回滚与复现方法
+├── patch_worker.py      # 对原始 worker.js 打补丁的脚本（可复现）
+└── worker.patched.js    # 改造后的 Worker 代码
+```
+
+部署要点：**务必用 `wrangler versions upload --keep-vars`**，先上传成版本、核对绑定（D1/KV/环境变量/`TELEGRAM_BOT_TOKEN` secret）齐了再切流量，否则会丢环境变量。
+
 ## 📁 仓库内容
 
 ```
@@ -118,6 +139,7 @@ git apply ../cloudflare-temp-mail/group-auth/group-auth.patch
 ├── wrangler.toml      # Worker 部署配置模板（占位符）
 ├── group-auth/
 │   └── group-auth.patch  # 群聊鉴权改造 patch（应用方法见上文「群聊鉴权改造」）
+├── worker-patch/      # TG 转发可点击链接改造（说明 + 补丁脚本 + 已构建产物）
 └── .gitignore
 ```
 
